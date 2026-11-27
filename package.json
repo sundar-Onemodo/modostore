@@ -4,14 +4,19 @@
   "version": "1.0.0",
   "dependencies": {
     "@expo/ui": "~56.0.26",
+    "@expo/vector-icons": "^15.0.2",
+    "@reduxjs/toolkit": "^2.15.0",
     "expo": "~56.0.24",
     "expo-constants": "~56.0.27",
     "expo-device": "~56.0.4",
     "expo-font": "~56.0.7",
     "expo-glass-effect": "~56.0.4",
+    "expo-haptics": "~56.0.3",
     "expo-image": "~56.0.13",
+    "expo-linear-gradient": "~56.0.4",
     "expo-linking": "~56.0.19",
     "expo-router": "~56.2.22",
+    "expo-secure-store": "~56.0.4",
     "expo-splash-screen": "~56.0.16",
     "expo-status-bar": "~56.0.4",
     "expo-symbols": "~56.0.7",
@@ -25,17 +30,20 @@
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
     "react-native-web": "~0.21.0",
-    "react-native-worklets": "0.8.3"
+    "react-native-worklets": "0.8.3",
+    "react-redux": "^9.3.1"
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~56.0.4",
     "typescript": "~6.0.3"
   },
   "scripts": {
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint"
   },
