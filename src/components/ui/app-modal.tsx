@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import * as Updates from 'expo-updates';
 import React, { useEffect } from 'react';
 import {
   Modal,
@@ -67,6 +68,8 @@ export function AppModal() {
     dispatch(hideModal());
     if (actionId === 'LOGOUT_CONFIRM') {
       dispatch(logoutUser());
+    } else if (actionId === 'OTA_RELOAD_CONFIRM') {
+      Updates.reloadAsync().catch(() => {});
     }
   };
 

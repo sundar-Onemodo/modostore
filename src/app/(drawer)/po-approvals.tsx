@@ -13,26 +13,26 @@ import { useTheme } from '@/hooks/use-theme';
 import { normalizeListItems } from '@/services/normalizers';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchPoApprovals, setApprovalStatus } from '@/store/slices/operationsSlice';
-import { ApprovalStatus } from '@/types/api';
+import { APPROVE_STATUS_LABELS, ApproveStatusCode } from '@/types/api';
 
-const STATUS_OPTIONS: DropdownOption<ApprovalStatus>[] = [
+const STATUS_OPTIONS: DropdownOption<ApproveStatusCode>[] = [
   {
     label: 'Pending',
-    value: 'Pending',
+    value: 0,
     description: 'Purchase orders awaiting manager approval',
     color: Brand.amber,
     icon: 'time-outline',
   },
   {
     label: 'Approved',
-    value: 'Approved',
+    value: 1,
     description: 'Purchase orders approved for procurement',
     color: Brand.emerald,
     icon: 'checkmark-circle-outline',
   },
   {
     label: 'Rejected',
-    value: 'Rejected',
+    value: -1,
     description: 'Purchase orders declined during review',
     color: Brand.rose,
     icon: 'close-circle-outline',
@@ -44,11 +44,14 @@ export default function PoApprovalsScreen() {
   const dispatch = useAppDispatch();
   const userEntityId = useAppSelector((s) => s.auth.user?.entity_id);
   const { entityId, fromDate, toDate } = useAppSelector((s) => s.filters);
-  const { data, loading, error, status } = useAppSelector((s) => s.operations.poApprovals);
+  const { data, loading, error, approveStatus } = useAppSelector(
+    (s) => s.operations.poApprovals
+  );
 
   const [search, setSearch] = useState('');
   const [entityModalVisible, setEntityModalVisible] = useState(false);
   const effectiveEntityId = entityId ?? userEntityId ?? 1;
+  const statusLabel = APPROVE_STATUS_LABELS[approveStatus];
 
   const loadApprovals = useCallback(() => {
     dispatch(
@@ -56,10 +59,10 @@ export default function PoApprovalsScreen() {
         entity_id: effectiveEntityId,
         from_date: fromDate,
         to_date: toDate,
-        status,
+        approve_status: approveStatus,
       })
     );
-  }, [dispatch, effectiveEntityId, fromDate, status, toDate]);
+  }, [approveStatus, dispatch, effectiveEntityId, fromDate, toDate]);
 
   useEffect(() => {
     loadApprovals();
@@ -72,8 +75,7 @@ export default function PoApprovalsScreen() {
     return items.filter(
       (i) =>
         i.title.toLowerCase().includes(q) ||
-        (i.subtitle && i.subtitle.toLowerCase().includes(q)) ||
-        i.id.toLowerCase().includes(q)
+        (i.subtitle && i.subtitle.toLowerCase().includes(q))
     );
   }, [items, search]);
 
@@ -95,9 +97,9 @@ export default function PoApprovalsScreen() {
             <DateRangeBar onOpenEntitySwitcher={() => setEntityModalVisible(true)} />
 
             <View style={styles.dropdownWrap}>
-              <DropdownSelect<ApprovalStatus>
+              <DropdownSelect<ApproveStatusCode>
                 label="Approval Status"
-                value={status}
+                value={approveStatus}
                 options={STATUS_OPTIONS}
                 onChange={(nextStatus) => dispatch(setApprovalStatus(nextStatus))}
               />
@@ -111,7 +113,7 @@ export default function PoApprovalsScreen() {
 
             {items.length > 0 ? (
               <Text style={[styles.countText, { color: theme.textSecondary }]}>
-                {filtered.length} {status.toLowerCase()} approvals
+                {filtered.length} {statusLabel.toLowerCase()} approvals
               </Text>
             ) : null}
           </View>
@@ -119,7 +121,7 @@ export default function PoApprovalsScreen() {
         renderItem={({ item }) => (
           <View style={styles.container}>
             <RecordCard
-              item={{ ...item, status: item.status || status }}
+              item={{ ...item, status: item.status || statusLabel }}
               icon="checkmark-done-circle-outline"
               showChevron
               onPress={() => router.push(`/(drawer)/purchase-orders/${item.id}` as never)}
@@ -129,14 +131,14 @@ export default function PoApprovalsScreen() {
         ListEmptyComponent={
           <View style={styles.container}>
             {loading && !data ? (
-              <LoadingState message={`Loading ${status} PO Approvals...`} />
+              <LoadingState message={`Loading ${statusLabel} PO Approvals...`} />
             ) : error && !data ? (
               <ErrorState message={error.message} onRetry={loadApprovals} />
             ) : (
               <EmptyState
                 icon="checkmark-done-circle-outline"
-                title={`No ${status} Approvals`}
-                message={`There are no ${status.toLowerCase()} purchase order approvals in this date range.`}
+                title={`No ${statusLabel} Approvals`}
+                message={`There are no ${statusLabel.toLowerCase()} purchase order approvals in this date range.`}
                 actionLabel="Refresh"
                 onAction={loadApprovals}
               />

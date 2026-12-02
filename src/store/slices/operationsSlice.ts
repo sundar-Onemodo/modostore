@@ -1,9 +1,9 @@
-import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSlice, PayloadAction } from "@reduxjs/toolkit";
 
-import { modoApi, toApiErrorPayload } from '@/services/apiClient';
+import { modoApi, toApiErrorPayload } from "@/services/apiClient";
 import {
   ApiErrorPayload,
-  ApprovalStatus,
+  ApproveStatusCode,
   DateRangeParams,
   EntityParam,
   GenericRecord,
@@ -11,9 +11,9 @@ import {
   PurchaseOrderApprovalParams,
   PurchaseOrderDetailParams,
   SalesDetailParams,
-} from '@/types/api';
+} from "@/types/api";
 
-import { forceLocalLogout, logoutUser } from './authSlice';
+import { forceLocalLogout, logoutUser } from "./authSlice";
 
 interface ResourceState {
   data: GenericRecord | null;
@@ -42,7 +42,7 @@ export interface OperationsState {
   outstanding: ResourceState;
   purchaseOrders: ResourceState;
   purchaseOrderDetail: ResourceState & { activeId: string | null };
-  poApprovals: ResourceState & { status: ApprovalStatus };
+  poApprovals: ResourceState & { approveStatus: ApproveStatusCode };
 }
 
 const initialState: OperationsState = {
@@ -56,14 +56,14 @@ const initialState: OperationsState = {
   outstanding: createResourceState(),
   purchaseOrders: createResourceState(),
   purchaseOrderDetail: { ...createResourceState(), activeId: null },
-  poApprovals: { ...createResourceState(), status: 'Pending' },
+  poApprovals: { ...createResourceState(), approveStatus: 0 },
 };
 
 export const fetchDashboard = createAsyncThunk<
   GenericRecord,
   DateRangeParams,
   { rejectValue: ApiErrorPayload }
->('operations/fetchDashboard', async (params, { rejectWithValue }) => {
+>("operations/fetchDashboard", async (params, { rejectWithValue }) => {
   try {
     return await modoApi.getDashboard(params);
   } catch (err) {
@@ -75,7 +75,7 @@ export const fetchProducts = createAsyncThunk<
   GenericRecord,
   DateRangeParams,
   { rejectValue: ApiErrorPayload }
->('operations/fetchProducts', async (params, { rejectWithValue }) => {
+>("operations/fetchProducts", async (params, { rejectWithValue }) => {
   try {
     return await modoApi.getProducts(params);
   } catch (err) {
@@ -87,7 +87,7 @@ export const fetchStock = createAsyncThunk<
   GenericRecord,
   EntityParam,
   { rejectValue: ApiErrorPayload }
->('operations/fetchStock', async (params, { rejectWithValue }) => {
+>("operations/fetchStock", async (params, { rejectWithValue }) => {
   try {
     return await modoApi.getStock(params);
   } catch (err) {
@@ -99,7 +99,7 @@ export const fetchOrders = createAsyncThunk<
   GenericRecord,
   DateRangeParams,
   { rejectValue: ApiErrorPayload }
->('operations/fetchOrders', async (params, { rejectWithValue }) => {
+>("operations/fetchOrders", async (params, { rejectWithValue }) => {
   try {
     return await modoApi.getOrders(params);
   } catch (err) {
@@ -111,7 +111,7 @@ export const fetchOrderDetail = createAsyncThunk<
   { data: GenericRecord; id: string },
   OrderDetailParams,
   { rejectValue: ApiErrorPayload }
->('operations/fetchOrderDetail', async (params, { rejectWithValue }) => {
+>("operations/fetchOrderDetail", async (params, { rejectWithValue }) => {
   try {
     const data = await modoApi.getOrderDetails(params);
     return { data, id: String(params.orderId) };
@@ -124,7 +124,7 @@ export const fetchSales = createAsyncThunk<
   GenericRecord,
   DateRangeParams,
   { rejectValue: ApiErrorPayload }
->('operations/fetchSales', async (params, { rejectWithValue }) => {
+>("operations/fetchSales", async (params, { rejectWithValue }) => {
   try {
     return await modoApi.getSales(params);
   } catch (err) {
@@ -136,7 +136,7 @@ export const fetchSalesDetail = createAsyncThunk<
   { data: GenericRecord; id: string },
   SalesDetailParams,
   { rejectValue: ApiErrorPayload }
->('operations/fetchSalesDetail', async (params, { rejectWithValue }) => {
+>("operations/fetchSalesDetail", async (params, { rejectWithValue }) => {
   try {
     const data = await modoApi.getSalesDetails(params);
     return { data, id: String(params.salesId) };
@@ -149,7 +149,7 @@ export const fetchOutstanding = createAsyncThunk<
   GenericRecord,
   DateRangeParams,
   { rejectValue: ApiErrorPayload }
->('operations/fetchOutstanding', async (params, { rejectWithValue }) => {
+>("operations/fetchOutstanding", async (params, { rejectWithValue }) => {
   try {
     return await modoApi.getOutstanding(params);
   } catch (err) {
@@ -161,7 +161,7 @@ export const fetchPurchaseOrders = createAsyncThunk<
   GenericRecord,
   DateRangeParams,
   { rejectValue: ApiErrorPayload }
->('operations/fetchPurchaseOrders', async (params, { rejectWithValue }) => {
+>("operations/fetchPurchaseOrders", async (params, { rejectWithValue }) => {
   try {
     return await modoApi.getPurchaseOrders(params);
   } catch (err) {
@@ -173,34 +173,37 @@ export const fetchPurchaseOrderDetail = createAsyncThunk<
   { data: GenericRecord; id: string },
   PurchaseOrderDetailParams,
   { rejectValue: ApiErrorPayload }
->('operations/fetchPurchaseOrderDetail', async (params, { rejectWithValue }) => {
-  try {
-    const data = await modoApi.getPurchaseOrderDetails(params);
-    return { data, id: String(params.purchaseOrderId) };
-  } catch (err) {
-    return rejectWithValue(toApiErrorPayload(err));
-  }
-});
+>(
+  "operations/fetchPurchaseOrderDetail",
+  async (params, { rejectWithValue }) => {
+    try {
+      const data = await modoApi.getPurchaseOrderDetails(params);
+      return { data, id: String(params.purchaseOrderId) };
+    } catch (err) {
+      return rejectWithValue(toApiErrorPayload(err));
+    }
+  },
+);
 
 export const fetchPoApprovals = createAsyncThunk<
-  { data: GenericRecord; status: ApprovalStatus },
+  { data: GenericRecord; approve_status: ApproveStatusCode },
   PurchaseOrderApprovalParams,
   { rejectValue: ApiErrorPayload }
->('operations/fetchPoApprovals', async (params, { rejectWithValue }) => {
+>("operations/fetchPoApprovals", async (params, { rejectWithValue }) => {
   try {
     const data = await modoApi.getPurchaseOrderApprovals(params);
-    return { data, status: params.status };
+    return { data, approve_status: params.approve_status };
   } catch (err) {
     return rejectWithValue(toApiErrorPayload(err));
   }
 });
 
 const operationsSlice = createSlice({
-  name: 'operations',
+  name: "operations",
   initialState,
   reducers: {
-    setApprovalStatus: (state, action: PayloadAction<ApprovalStatus>) => {
-      state.poApprovals.status = action.payload;
+    setApprovalStatus: (state, action: PayloadAction<ApproveStatusCode>) => {
+      state.poApprovals.approveStatus = action.payload;
     },
     clearOperationsState: () => initialState,
   },
@@ -215,13 +218,13 @@ const operationsSlice = createSlice({
         | typeof fetchOutstanding
         | typeof fetchPurchaseOrders,
       key:
-        | 'dashboard'
-        | 'products'
-        | 'stock'
-        | 'orders'
-        | 'sales'
-        | 'outstanding'
-        | 'purchaseOrders'
+        | "dashboard"
+        | "products"
+        | "stock"
+        | "orders"
+        | "sales"
+        | "outstanding"
+        | "purchaseOrders",
     ) => {
       builder
         .addCase(thunk.pending, (state) => {
@@ -236,17 +239,20 @@ const operationsSlice = createSlice({
         })
         .addCase(thunk.rejected, (state, action) => {
           state[key].loading = false;
-          state[key].error = action.payload ?? { status: 0, message: 'Unable to load data.' };
+          state[key].error = action.payload ?? {
+            status: 0,
+            message: "Unable to load data.",
+          };
         });
     };
 
-    bindSimple(fetchDashboard, 'dashboard');
-    bindSimple(fetchProducts, 'products');
-    bindSimple(fetchStock, 'stock');
-    bindSimple(fetchOrders, 'orders');
-    bindSimple(fetchSales, 'sales');
-    bindSimple(fetchOutstanding, 'outstanding');
-    bindSimple(fetchPurchaseOrders, 'purchaseOrders');
+    bindSimple(fetchDashboard, "dashboard");
+    bindSimple(fetchProducts, "products");
+    bindSimple(fetchStock, "stock");
+    bindSimple(fetchOrders, "orders");
+    bindSimple(fetchSales, "sales");
+    bindSimple(fetchOutstanding, "outstanding");
+    bindSimple(fetchPurchaseOrders, "purchaseOrders");
 
     // Order detail
     builder
@@ -263,7 +269,10 @@ const operationsSlice = createSlice({
       })
       .addCase(fetchOrderDetail.rejected, (state, action) => {
         state.orderDetail.loading = false;
-        state.orderDetail.error = action.payload ?? { status: 0, message: 'Failed to load order.' };
+        state.orderDetail.error = action.payload ?? {
+          status: 0,
+          message: "Failed to load order.",
+        };
       });
 
     // Sales detail
@@ -281,7 +290,10 @@ const operationsSlice = createSlice({
       })
       .addCase(fetchSalesDetail.rejected, (state, action) => {
         state.salesDetail.loading = false;
-        state.salesDetail.error = action.payload ?? { status: 0, message: 'Failed to load sale.' };
+        state.salesDetail.error = action.payload ?? {
+          status: 0,
+          message: "Failed to load sale.",
+        };
       });
 
     // Purchase order detail
@@ -289,7 +301,9 @@ const operationsSlice = createSlice({
       .addCase(fetchPurchaseOrderDetail.pending, (state, action) => {
         state.purchaseOrderDetail.loading = true;
         state.purchaseOrderDetail.error = null;
-        state.purchaseOrderDetail.activeId = String(action.meta.arg.purchaseOrderId);
+        state.purchaseOrderDetail.activeId = String(
+          action.meta.arg.purchaseOrderId,
+        );
       })
       .addCase(fetchPurchaseOrderDetail.fulfilled, (state, action) => {
         state.purchaseOrderDetail.loading = false;
@@ -301,7 +315,7 @@ const operationsSlice = createSlice({
         state.purchaseOrderDetail.loading = false;
         state.purchaseOrderDetail.error = action.payload ?? {
           status: 0,
-          message: 'Failed to load purchase order.',
+          message: "Failed to load purchase order.",
         };
       });
 
@@ -314,14 +328,14 @@ const operationsSlice = createSlice({
       .addCase(fetchPoApprovals.fulfilled, (state, action) => {
         state.poApprovals.loading = false;
         state.poApprovals.data = action.payload.data;
-        state.poApprovals.status = action.payload.status;
+        state.poApprovals.approveStatus = action.payload.approve_status;
         state.poApprovals.lastUpdated = Date.now();
       })
       .addCase(fetchPoApprovals.rejected, (state, action) => {
         state.poApprovals.loading = false;
         state.poApprovals.error = action.payload ?? {
           status: 0,
-          message: 'Failed to load PO approvals.',
+          message: "Failed to load PO approvals.",
         };
       })
       .addCase(logoutUser.fulfilled, () => initialState)
@@ -329,5 +343,6 @@ const operationsSlice = createSlice({
   },
 });
 
-export const { setApprovalStatus, clearOperationsState } = operationsSlice.actions;
+export const { setApprovalStatus, clearOperationsState } =
+  operationsSlice.actions;
 export default operationsSlice.reducer;

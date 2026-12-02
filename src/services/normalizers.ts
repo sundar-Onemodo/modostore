@@ -111,6 +111,68 @@ export function extractArray(raw: unknown, candidateKeys: string[] = []): Generi
   return [];
 }
 
+export interface PaymentBucket {
+  count: number;
+  amount: number;
+}
+
+export interface CategoryBreakdown {
+  cash: PaymentBucket;
+  credit: PaymentBucket;
+  totalCount: number;
+  totalAmount: number;
+}
+
+export interface DashboardBreakdown {
+  hasData: boolean;
+  sales: CategoryBreakdown;
+  purchase: CategoryBreakdown;
+}
+
+function parseBucket(raw: unknown): PaymentBucket {
+  if (!isRecord(raw)) return { count: 0, amount: 0 };
+  const count = pickNumber(raw, ['count', 'total_count', 'orders']) ?? 0;
+  const amount = pickNumber(raw, ['amount', 'total_amount', 'total']) ?? 0;
+  return { count, amount };
+}
+
+function parseCategoryBreakdown(raw: unknown): CategoryBreakdown {
+  if (!isRecord(raw)) {
+    return {
+      cash: { count: 0, amount: 0 },
+      credit: { count: 0, amount: 0 },
+      totalCount: 0,
+      totalAmount: 0,
+    };
+  }
+  const cash = parseBucket(raw.cash);
+  const credit = parseBucket(raw.credit);
+  return {
+    cash,
+    credit,
+    totalCount: cash.count + credit.count,
+    totalAmount: cash.amount + credit.amount,
+  };
+}
+
+export function extractDashboardBreakdown(raw: unknown): DashboardBreakdown {
+  const unwrapped = unwrapDataPayload(raw);
+  if (!isRecord(unwrapped)) {
+    return {
+      hasData: false,
+      sales: parseCategoryBreakdown(null),
+      purchase: parseCategoryBreakdown(null),
+    };
+  }
+  const hasStockout = isRecord(unwrapped.stockout);
+  const hasPO = isRecord(unwrapped.purchase_orders);
+  return {
+    hasData: hasStockout || hasPO,
+    sales: parseCategoryBreakdown(unwrapped.stockout),
+    purchase: parseCategoryBreakdown(unwrapped.purchase_orders),
+  };
+}
+
 export interface DashboardGroup {
   key: string;
   title: string;
@@ -280,6 +342,22 @@ export function extractSummaryMetrics(raw: unknown): NormalizedMetric[] {
   return metrics;
 }
 
+function formatApproveStatus(val: unknown): string | undefined {
+  if (val === null || val === undefined || val === '') return undefined;
+  const str = String(val).trim();
+  if (str === '0') return 'Pending';
+  if (str === '1') return 'Approved';
+  if (str === '-1') return 'Rejected';
+  return str;
+}
+
+function formatPrefixedCode(obj: GenericRecord): string | undefined {
+  const prefix = pickString(obj, ['prefix']);
+  const refNo = pickString(obj, ['ref_no']);
+  if (prefix && refNo) return `${prefix}${refNo}`;
+  return undefined;
+}
+
 export function normalizeEntities(raw: unknown): NormalizedEntity[] {
   const list = extractArray(raw, ['entities', 'assigned_entities', 'stores', 'branches']);
   if (list.length === 0) {
@@ -294,7 +372,8 @@ export function normalizeEntities(raw: unknown): NormalizedEntity[] {
     const name =
       pickString(item, ['entity_name', 'name', 'store_name', 'branch_name', 'title', 'company_name']) ??
       'Assigned Store';
-    const code = pickString(item, ['entity_code', 'code', 'short_code', 'gstin']);
+    const rawCode = pickString(item, ['entity_code', 'code', 'short_code', 'gst', 'gstin']);
+    const code = rawCode && item.gst === rawCode ? `GST: ${rawCode}` : rawCode;
     const address = pickString(item, ['address', 'location', 'street', 'full_address']);
     const city = pickString(item, ['city', 'state', 'region']);
     const phone = pickString(item, ['phone', 'mobile', 'contact_number']);
@@ -320,6 +399,7 @@ function buildMeta(item: GenericRecord, skipKeys: Set<string>, limit = 4): { lab
     if (
       skipKeys.has(key) ||
       isIdLikeKey(key) ||
+      /^product_uom$/i.test(key) ||
       val === null ||
       val === undefined ||
       val === '' ||
@@ -327,11 +407,13 @@ function buildMeta(item: GenericRecord, skipKeys: Set<string>, limit = 4): { lab
     ) {
       continue;
     }
-    const str = looksLikeCurrencyKey(key)
-      ? formatCurrency(val)
-      : /date|_at$/i.test(key)
-        ? formatDisplayDate(String(val))
-        : String(val);
+    const str = /approve_status$/i.test(key)
+      ? formatApproveStatus(val) ?? String(val)
+      : looksLikeCurrencyKey(key)
+        ? formatCurrency(val)
+        : /date|_at$/i.test(key)
+          ? formatDisplayDate(String(val))
+          : String(val);
     meta.push({ label: humanizeKey(key), value: str });
   }
   return meta;
@@ -368,10 +450,12 @@ export function normalizeListItems(
     let amount: string | undefined;
     let quantity: string | undefined;
     let badgeText: string | undefined;
+    const prefixed = formatPrefixedCode(item);
 
     if (kind === 'orders') {
       title =
-        pickString(item, ['order_number', 'order_no', 'invoice_no', 'code', 'reference_no', 'customer_name']) ??
+        prefixed ??
+        pickString(item, ['order_number', 'order_no', 'invoice_no', 'code', 'reference_no', 'ref_no', 'customer_name']) ??
         'Customer Order';
       subtitle = pickString(item, [
         'customer_name',
@@ -381,9 +465,9 @@ export function normalizeListItems(
         'mobile',
         'phone',
       ]);
-      date = pickString(item, ['order_date', 'date', 'created_at', 'updated_at']);
+      date = pickString(item, ['order_date', 'date_order', 'date', 'created_at', 'updated_at']);
       status = pickString(item, ['status', 'order_status', 'payment_status']);
-      rawAmount = pickNumber(item, ['total_amount', 'grand_total', 'net_amount', 'amount', 'total']);
+      rawAmount = pickNumber(item, ['amount_total', 'total_amount', 'grand_total', 'net_amount', 'amount', 'total']);
       const itemsCount = pickNumber(item, ['items_count', 'total_items', 'qty', 'quantity']);
       if (itemsCount !== undefined) quantity = `${formatNumber(itemsCount)} items`;
     } else if (kind === 'products') {
@@ -416,12 +500,13 @@ export function normalizeListItems(
       rawAmount = pickNumber(item, ['stock_value', 'value', 'total_value', 'unit_price', 'price']);
     } else if (kind === 'sales') {
       title =
-        pickString(item, ['invoice_no', 'bill_no', 'sales_no', 'voucher_no', 'reference_no', 'customer_name']) ??
+        prefixed ??
+        pickString(item, ['invoice_no', 'bill_no', 'sales_no', 'voucher_no', 'reference_no', 'ref_no', 'customer_name']) ??
         'Sales Invoice';
       subtitle = pickString(item, ['customer_name', 'customer', 'party_name', 'payment_mode', 'cashier']);
-      date = pickString(item, ['sales_date', 'sale_date', 'invoice_date', 'date', 'created_at']);
+      date = pickString(item, ['sales_date', 'sale_date', 'invoice_date', 'date_order', 'date', 'created_at']);
       status = pickString(item, ['status', 'payment_status', 'payment_mode']);
-      rawAmount = pickNumber(item, ['total_amount', 'net_amount', 'grand_total', 'amount', 'total']);
+      rawAmount = pickNumber(item, ['amount_total', 'total_amount', 'net_amount', 'grand_total', 'amount', 'total']);
       const itemsCount = pickNumber(item, ['items_count', 'line_items_count', 'total_qty', 'qty']);
       if (itemsCount !== undefined) quantity = `${formatNumber(itemsCount)} items`;
     } else if (kind === 'outstanding') {
@@ -444,28 +529,34 @@ export function normalizeListItems(
       if (days !== undefined) badgeText = `${days}d overdue`;
     } else if (kind === 'purchaseOrders') {
       title =
-        pickString(item, ['po_number', 'purchase_order_no', 'order_no', 'code', 'reference_no', 'supplier_name']) ??
+        prefixed ??
+        pickString(item, ['po_number', 'purchase_order_no', 'order_no', 'code', 'reference_no', 'ref_no', 'vendor_name', 'supplier_name']) ??
         'Purchase Order';
-      subtitle = pickString(item, ['supplier_name', 'vendor_name', 'supplier', 'vendor', 'party_name']);
-      date = pickString(item, ['po_date', 'order_date', 'expected_date', 'date', 'created_at']);
-      status = pickString(item, ['status', 'po_status', 'approval_status']);
-      rawAmount = pickNumber(item, ['total_amount', 'grand_total', 'net_amount', 'amount', 'total']);
+      subtitle = pickString(item, ['vendor_name', 'supplier_name', 'supplier', 'vendor', 'party_name']);
+      date = pickString(item, ['date_order', 'po_date', 'order_date', 'expected_date', 'date', 'created_at']);
+      status =
+        formatApproveStatus(pickFirst(item, ['approve_status', 'final_approve_status'])) ??
+        pickString(item, ['status', 'po_status', 'approval_status']);
+      rawAmount = pickNumber(item, ['amount_total', 'total_amount', 'grand_total', 'net_amount', 'amount', 'total']);
       const itemsCount = pickNumber(item, ['items_count', 'total_items', 'qty']);
       if (itemsCount !== undefined) quantity = `${formatNumber(itemsCount)} items`;
     } else {
       title =
-        pickString(item, ['po_number', 'purchase_order_no', 'reference_no', 'code', 'supplier_name']) ??
+        prefixed ??
+        pickString(item, ['po_number', 'purchase_order_no', 'reference_no', 'ref_no', 'code', 'vendor_name', 'supplier_name']) ??
         'PO Approval';
       subtitle = pickString(item, [
-        'supplier_name',
         'vendor_name',
+        'supplier_name',
         'requested_by',
         'approved_by',
         'supplier',
       ]);
-      date = pickString(item, ['po_date', 'requested_date', 'approved_at', 'date', 'created_at']);
-      status = pickString(item, ['status', 'approval_status']);
-      rawAmount = pickNumber(item, ['total_amount', 'grand_total', 'amount', 'total']);
+      date = pickString(item, ['date_order', 'po_date', 'requested_date', 'approved_at', 'date', 'created_at']);
+      status =
+        formatApproveStatus(pickFirst(item, ['approve_status', 'final_approve_status'])) ??
+        pickString(item, ['status', 'approval_status']);
+      rawAmount = pickNumber(item, ['amount_total', 'total_amount', 'grand_total', 'amount', 'total']);
       badgeText = pickString(item, ['priority', 'remarks']);
     }
 
@@ -479,6 +570,11 @@ export function normalizeListItems(
       'sales_id',
       'purchase_order_id',
       'entity_id',
+      'prefix',
+      'ref_no',
+      'approve_status',
+      'final_approve_status',
+      'closed_status',
       'items',
       'line_items',
       'order_items',
@@ -507,10 +603,16 @@ export function normalizeDetail(
 ): NormalizedDetail {
   const unwrapped = unwrapDataPayload(raw);
   let record: GenericRecord = {};
+  let directArrayItems: GenericRecord[] | null = null;
 
   if (Array.isArray(unwrapped)) {
-    const first = unwrapped.find(isRecord);
-    if (first) record = first;
+    const records = unwrapped.filter(isRecord);
+    if (kind === 'sale') {
+      // GET /sales/{{saleId}}/items returns { data: [ ...lineItems ] }
+      directArrayItems = records;
+    } else if (records.length > 0) {
+      record = records[0];
+    }
   } else if (isRecord(unwrapped)) {
     const nestedKey =
       kind === 'order' ? 'order' : kind === 'sale' ? 'sale' : 'purchase_order';
@@ -530,41 +632,64 @@ export function normalizeDetail(
     }
   }
 
-  const lineItemsSource = extractArray(record, [
-    'line_items',
-    'order_items',
-    'sale_items',
-    'sales_items',
-    'po_items',
-    'purchase_order_items',
-    'items',
-    'products',
-    'details',
-  ]);
+  const lineItemsSource =
+    directArrayItems ??
+    extractArray(record, [
+      'items',
+      'line_items',
+      'order_items',
+      'sale_items',
+      'sales_items',
+      'po_items',
+      'purchase_order_items',
+      'products',
+      'details',
+    ]);
 
   const rootItemsSource =
     lineItemsSource.length === 0 && isRecord(unwrapped)
-      ? extractArray(unwrapped, ['line_items', 'items', 'order_items', 'po_items', 'details'])
+      ? extractArray(unwrapped, ['items', 'line_items', 'order_items', 'po_items', 'details'])
       : lineItemsSource;
+
+  let computedSubtotal = 0;
+  let computedTax = 0;
+  let computedTotal = 0;
 
   const lineItems: NormalizedLineItem[] = rootItemsSource.map((line, index) => {
     const lineId = String(pickFirst(line, ['id', 'item_id', 'product_id', 'line_id']) ?? index + 1);
     const name =
-      pickString(line, ['product_name', 'item_name', 'name', 'title', 'description']) ??
+      pickString(line, ['product', 'product_name', 'item_name', 'name', 'title', 'description']) ??
       'Line Item';
+    const unitName = pickString(line, ['product_unit', 'unit_name', 'uom', 'unit']);
     const sku = pickString(line, ['sku', 'product_code', 'barcode', 'hsn_code']);
-    const qtyVal = pickNumber(line, ['quantity', 'qty', 'ordered_qty', 'received_qty']) ?? 1;
-    const unitVal = pickNumber(line, ['unit_price', 'price', 'rate', 'selling_price', 'cost_price']);
-    const taxVal = pickNumber(line, ['tax_amount', 'tax', 'gst_amount']);
+    const qtyVal =
+      pickNumber(line, ['product_quantity', 'quantity', 'qty', 'ordered_qty', 'received_qty']) ?? 1;
+    const unitVal = pickNumber(line, [
+      'price_unit',
+      'price_unit_incl',
+      'unit_price',
+      'price',
+      'rate',
+      'selling_price',
+      'cost_price',
+    ]);
+    const subtotalVal = pickNumber(line, ['price_subtotal', 'subtotal']);
+    const taxVal = pickNumber(line, ['price_tax', 'tax_amount', 'tax', 'gst_amount']);
     const totalVal =
-      pickNumber(line, ['line_total', 'total_amount', 'total', 'amount', 'net_amount']) ??
+      pickNumber(line, ['price_total', 'line_total', 'total_amount', 'total', 'amount', 'net_amount']) ??
       (unitVal !== undefined ? unitVal * qtyVal : 0);
+
+    computedSubtotal += subtotalVal ?? 0;
+    computedTax += taxVal ?? 0;
+    computedTotal += totalVal;
+
+    const qtyFormatted = unitName ? `${formatNumber(qtyVal)} ${unitName}` : formatNumber(qtyVal);
 
     return {
       id: lineId,
       name,
       sku,
-      quantity: formatNumber(qtyVal),
+      quantity: qtyFormatted,
       unitPrice: unitVal !== undefined ? formatCurrency(unitVal) : undefined,
       tax: taxVal !== undefined ? formatCurrency(taxVal) : undefined,
       total: formatCurrency(totalVal),
@@ -575,25 +700,31 @@ export function normalizeDetail(
   const id = String(
     pickFirst(record, ['id', 'order_id', 'sales_id', 'purchase_order_id']) ?? fallbackId
   );
+  const prefixed = formatPrefixedCode(record);
   const title =
+    prefixed ??
     pickString(record, [
       'order_number',
       'invoice_no',
       'po_number',
       'bill_no',
       'reference_no',
+      'ref_no',
       'code',
     ]) ?? (kind === 'order' ? 'Order Details' : kind === 'sale' ? 'Sales Invoice' : 'Purchase Order');
   const subtitle = pickString(record, [
+    'vendor_name',
     'customer_name',
     'supplier_name',
-    'vendor_name',
     'party_name',
     'customer',
     'supplier',
   ]);
-  const status = pickString(record, ['status', 'order_status', 'payment_status', 'po_status']);
+  const status =
+    formatApproveStatus(pickFirst(record, ['approve_status', 'final_approve_status'])) ??
+    pickString(record, ['status', 'order_status', 'payment_status', 'po_status']);
   const dateStr = pickString(record, [
+    'date_order',
     'order_date',
     'sales_date',
     'po_date',
@@ -601,13 +732,15 @@ export function normalizeDetail(
     'date',
     'created_at',
   ]);
-  const totalNum = pickNumber(record, [
-    'grand_total',
-    'total_amount',
-    'net_amount',
-    'amount',
-    'total',
-  ]);
+  const totalNum =
+    pickNumber(record, [
+      'amount_total',
+      'grand_total',
+      'total_amount',
+      'net_amount',
+      'amount',
+      'total',
+    ]) ?? (directArrayItems && directArrayItems.length > 0 ? computedTotal : undefined);
 
   const fields: { label: string; value: string }[] = [];
   for (const [key, val] of Object.entries(record)) {
@@ -616,6 +749,8 @@ export function normalizeDetail(
       val === undefined ||
       val === '' ||
       isIdLikeKey(key) ||
+      /^product_uom$/i.test(key) ||
+      /^(prefix|ref_no|closed_status)$/i.test(key) ||
       Array.isArray(val) ||
       typeof val === 'object'
     ) {
@@ -623,12 +758,25 @@ export function normalizeDetail(
     }
     fields.push({
       label: humanizeKey(key),
-      value: looksLikeCurrencyKey(key)
-        ? formatCurrency(val)
-        : /date|_at$/i.test(key)
-          ? formatDisplayDate(String(val))
-          : String(val),
+      value: /approve_status$/i.test(key)
+        ? formatApproveStatus(val) ?? String(val)
+        : looksLikeCurrencyKey(key)
+          ? formatCurrency(val)
+          : /date|_at$/i.test(key)
+            ? formatDisplayDate(String(val))
+            : String(val),
     });
+  }
+
+  if (directArrayItems && directArrayItems.length > 0 && fields.length === 0) {
+    fields.push({ label: 'Items Count', value: formatNumber(lineItems.length) });
+    if (computedSubtotal > 0) {
+      fields.push({ label: 'Subtotal', value: formatCurrency(computedSubtotal) });
+    }
+    if (computedTax > 0) {
+      fields.push({ label: 'Tax Amount', value: formatCurrency(computedTax) });
+    }
+    fields.push({ label: 'Grand Total', value: formatCurrency(computedTotal) });
   }
 
   return {

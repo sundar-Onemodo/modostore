@@ -37,7 +37,7 @@ function HeaderRightActions() {
   return (
     <View style={styles.rightRow}>
       <Pressable
-        onPress={() => router.push('/(drawer)/profile')}
+        onPress={() => router.push('/(drawer)/(tabs)/profile')}
         style={({ pressed }) => [styles.avatarBtn, { opacity: pressed ? 0.8 : 1 }]}
         hitSlop={8}>
         <Ionicons name="person" size={16} color={Brand.indigo} />
@@ -51,6 +51,7 @@ export default function DrawerLayout() {
 
   return (
     <Drawer
+      backBehavior="initialRoute"
       drawerContent={(props) => <CustomDrawerContent {...props} />}
       screenOptions={{
         headerStyle: {

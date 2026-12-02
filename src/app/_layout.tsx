@@ -1,4 +1,4 @@
-import { DefaultTheme, Slot, ThemeProvider, router, useSegments } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
@@ -9,6 +9,7 @@ import { Provider } from 'react-redux';
 
 import { AppModal } from '@/components/ui/app-modal';
 import { Brand } from '@/constants/theme';
+import { useOtaUpdates } from '@/hooks/use-ota-updates';
 import { store, useAppDispatch, useAppSelector } from '@/store';
 import { hydrateAuth } from '@/store/slices/authSlice';
 import { hydrateEntityFilter } from '@/store/slices/filtersSlice';
@@ -31,8 +32,9 @@ const LightNavigationTheme = {
 
 function RootNavigator() {
   const dispatch = useAppDispatch();
-  const segments = useSegments();
   const { isHydrated, isAuthenticated, user } = useAppSelector((s) => s.auth);
+
+  useOtaUpdates({ listenInRoot: true });
 
   useEffect(() => {
     dispatch(hydrateAuth());
@@ -47,17 +49,6 @@ function RootNavigator() {
     }
   }, [isHydrated, user?.entity_id, dispatch]);
 
-  useEffect(() => {
-    if (!isHydrated) return;
-    const inAuthGroup = segments[0] === '(auth)';
-
-    if (!isAuthenticated && !inAuthGroup) {
-      router.replace('/(auth)/login');
-    } else if (isAuthenticated && inAuthGroup) {
-      router.replace('/(drawer)');
-    }
-  }, [isHydrated, isAuthenticated, segments]);
-
   if (!isHydrated) {
     return (
       <View style={styles.splash}>
@@ -68,7 +59,14 @@ function RootNavigator() {
 
   return (
     <>
-      <Slot />
+      <Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
+        <Stack.Protected guard={isAuthenticated}>
+          <Stack.Screen name="(drawer)" />
+        </Stack.Protected>
+        <Stack.Protected guard={!isAuthenticated}>
+          <Stack.Screen name="(auth)" />
+        </Stack.Protected>
+      </Stack>
       <AppModal />
     </>
   );

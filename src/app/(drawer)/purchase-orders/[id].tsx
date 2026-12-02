@@ -14,26 +14,16 @@ export default function PurchaseOrderDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const theme = useTheme();
   const dispatch = useAppDispatch();
-  const userEntityId = useAppSelector((s) => s.auth.user?.entity_id);
-  const { entityId, fromDate, toDate } = useAppSelector((s) => s.filters);
   const { data, loading, error, activeId } = useAppSelector(
     (s) => s.operations.purchaseOrderDetail
   );
 
-  const effectiveEntityId = entityId ?? userEntityId ?? 1;
   const purchaseOrderId = String(id ?? '');
 
   const loadDetail = useCallback(() => {
     if (!purchaseOrderId) return;
-    dispatch(
-      fetchPurchaseOrderDetail({
-        purchaseOrderId,
-        entity_id: effectiveEntityId,
-        from_date: fromDate,
-        to_date: toDate,
-      })
-    );
-  }, [dispatch, effectiveEntityId, fromDate, purchaseOrderId, toDate]);
+    dispatch(fetchPurchaseOrderDetail({ purchaseOrderId }));
+  }, [dispatch, purchaseOrderId]);
 
   useEffect(() => {
     loadDetail();

@@ -281,11 +281,11 @@ export const modoApi = {
       requiresAuth: true,
     }),
 
-  // 12. Sales with Line Item - GET /sales?salesId=...
-  getSalesDetails: (params: SalesDetailParams) =>
-    request<GenericRecord>('/sales', {
+  // 12. Sales with Line Item - GET /sales/{{saleId}}/items
+  getSalesDetails: ({ salesId, entity_id, from_date, to_date }: SalesDetailParams) =>
+    request<GenericRecord>(`/sales/${encodeURIComponent(String(salesId))}/items`, {
       method: 'GET',
-      params: { ...params },
+      params: { entity_id, from_date, to_date },
       requiresAuth: true,
     }),
 
@@ -297,11 +297,10 @@ export const modoApi = {
       requiresAuth: true,
     }),
 
-  // 14. Purchase Order Details - GET /purchase-orders?purchaseOrderId=...
-  getPurchaseOrderDetails: (params: PurchaseOrderDetailParams) =>
-    request<GenericRecord>('/purchase-orders', {
+  // 14. Purchase Order Details - GET /purchase-orders/{{purchaseOrderId}}
+  getPurchaseOrderDetails: ({ purchaseOrderId }: PurchaseOrderDetailParams) =>
+    request<GenericRecord>(`/purchase-orders/${encodeURIComponent(String(purchaseOrderId))}`, {
       method: 'GET',
-      params: { ...params },
       requiresAuth: true,
     }),
 

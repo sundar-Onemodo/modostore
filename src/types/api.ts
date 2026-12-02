@@ -1,4 +1,10 @@
-export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected';
+export type ApproveStatusCode = 0 | 1 | -1;
+
+export const APPROVE_STATUS_LABELS: Record<ApproveStatusCode, string> = {
+  0: 'Pending',
+  1: 'Approved',
+  '-1': 'Rejected',
+};
 
 export interface LoginRequest {
   mobile: string;
@@ -15,10 +21,17 @@ export interface VerifyOtpRequest {
   otp: number;
 }
 
+export interface AuthEntityItem {
+  entity_id: number;
+  entity_name: string;
+  gst?: string | null;
+}
+
 export interface AuthUserData {
   token: string;
   expires_in: number;
   entity_id: number;
+  entity_ids?: AuthEntityItem[];
   email_address: string;
   user_name: string;
   mobile?: string;
@@ -48,12 +61,12 @@ export interface SalesDetailParams extends DateRangeParams {
   salesId: number | string;
 }
 
-export interface PurchaseOrderDetailParams extends DateRangeParams {
+export interface PurchaseOrderDetailParams {
   purchaseOrderId: number | string;
 }
 
 export interface PurchaseOrderApprovalParams extends DateRangeParams {
-  status: ApprovalStatus;
+  approve_status: ApproveStatusCode;
 }
 
 export type GenericRecord = Record<string, unknown>;

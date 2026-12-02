@@ -17,13 +17,17 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/empty-erro
 import { EntitySwitcherModal } from '@/components/ui/entity-switcher-modal';
 import { KpiCard } from '@/components/ui/kpi-card';
 import { RecordCard } from '@/components/ui/record-card';
+import { SalesPurchaseBarChart } from '@/components/ui/sales-purchase-bar-chart';
 import { Brand, MaxContentWidth, Radius, Shadows } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { extractDashboardData, normalizeListItems } from '@/services/normalizers';
+import {
+  extractDashboardBreakdown,
+  extractDashboardData,
+  normalizeListItems,
+} from '@/services/normalizers';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchProfile } from '@/store/slices/authSlice';
-import { fetchEntities, selectEntity } from '@/store/slices/filtersSlice';
-import { showModal } from '@/store/slices/modalSlice';
+import { fetchEntities } from '@/store/slices/filtersSlice';
 import {
   fetchDashboard,
   fetchOrders,
@@ -77,7 +81,7 @@ export default function DashboardScreen() {
     dispatch(fetchOutstanding(rangeParams));
     dispatch(fetchPurchaseOrders(rangeParams));
     dispatch(fetchStock({ entity_id: effectiveEntityId }));
-    dispatch(fetchPoApprovals({ ...rangeParams, status: 'Pending' }));
+    dispatch(fetchPoApprovals({ ...rangeParams, approve_status: 0 }));
   }, [dispatch, effectiveEntityId, fromDate, toDate]);
 
   useEffect(() => {
@@ -96,6 +100,11 @@ export default function DashboardScreen() {
       dashboard.data
         ? extractDashboardData(dashboard.data)
         : { metrics: [], groups: [], lists: [] },
+    [dashboard.data]
+  );
+
+  const dashboardBreakdown = useMemo(
+    () => extractDashboardBreakdown(dashboard.data),
     [dashboard.data]
   );
 
@@ -153,25 +162,30 @@ export default function DashboardScreen() {
     [stockItems]
   );
 
-  const heroPrimaryValue =
-    parsedDashboard.metrics[0]?.value ??
-    (salesItems.length > 0
-      ? formatCurrency(salesTotal)
-      : dashboard.loading
-        ? '...'
-        : formatNumber(orderItems.length));
-  const heroPrimaryLabel =
-    parsedDashboard.metrics[0]?.label ??
-    (salesItems.length > 0 ? 'Sales Revenue' : 'Total Orders');
+  const heroPrimaryValue = dashboardBreakdown.hasData
+    ? formatCurrency(dashboardBreakdown.sales.totalAmount)
+    : parsedDashboard.metrics[0]?.value ??
+      (salesItems.length > 0
+        ? formatCurrency(salesTotal)
+        : dashboard.loading
+          ? '...'
+          : formatNumber(orderItems.length));
+  const heroPrimaryLabel = dashboardBreakdown.hasData
+    ? `Sales (${formatNumber(dashboardBreakdown.sales.totalCount)} orders)`
+    : parsedDashboard.metrics[0]?.label ??
+      (salesItems.length > 0 ? 'Sales Revenue' : 'Total Orders');
 
-  const heroSecondaryValue =
-    parsedDashboard.metrics[1]?.value ??
-    (orderItems.length > 0
-      ? formatNumber(orderItems.length)
-      : dashboard.loading
-        ? '...'
-        : '0');
-  const heroSecondaryLabel = parsedDashboard.metrics[1]?.label ?? 'Total Orders';
+  const heroSecondaryValue = dashboardBreakdown.hasData
+    ? formatCurrency(dashboardBreakdown.purchase.totalAmount)
+    : parsedDashboard.metrics[1]?.value ??
+      (orderItems.length > 0
+        ? formatNumber(orderItems.length)
+        : dashboard.loading
+          ? '...'
+          : '0');
+  const heroSecondaryLabel = dashboardBreakdown.hasData
+    ? `Purchase (${formatNumber(dashboardBreakdown.purchase.totalCount)} POs)`
+    : parsedDashboard.metrics[1]?.label ?? 'Total Orders';
 
   const recentOrders = orderItems.slice(0, 3);
   const recentPurchaseOrders = purchaseOrderItems.slice(0, 3);
@@ -256,6 +270,12 @@ export default function DashboardScreen() {
             <ErrorState message={dashboard.error.message} onRetry={loadDashboard} />
           ) : (
             <>
+              {/* Bar Chart: Sales (stockout) vs Purchase (purchase_orders) Cash & Credit */}
+              <SalesPurchaseBarChart
+                data={dashboardBreakdown}
+                loading={dashboard.loading}
+              />
+
               {/* Clickable Live Summary Cards -> Redirect to each Screen */}
               <View style={styles.section}>
                 <Text style={[styles.sectionTitle, { color: theme.text }]}>
@@ -313,14 +333,6 @@ export default function DashboardScreen() {
                     icon="checkmark-done-circle-outline"
                     accent="amber"
                     onPress={() => router.push('/(drawer)/po-approvals')}
-                  />
-                  <KpiCard
-                    label="Assigned Entities"
-                    value={formatNumber(entities.length)}
-                    subtitle={activeEntity ? activeEntity.name : 'Tap to manage'}
-                    icon="business-outline"
-                    accent="indigo"
-                    onPress={() => router.push('/(drawer)/entities')}
                   />
                   <KpiCard
                     label="Outstanding"
@@ -465,73 +477,6 @@ export default function DashboardScreen() {
                 </View>
               ) : null}
 
-              {/* Assigned Entities Preview -> Tap to switch or Manage */}
-              {entities.length > 0 ? (
-                <View style={styles.section}>
-                  <View style={styles.sectionHeader}>
-                    <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                      Assigned Entities
-                    </Text>
-                    <Pressable onPress={() => router.push('/(drawer)/entities')}>
-                      <Text style={styles.seeAllText}>Manage →</Text>
-                    </Pressable>
-                  </View>
-                  {entities.slice(0, 3).map((entity) => {
-                    const active = String(entity.id) === String(effectiveEntityId);
-                    return (
-                      <Pressable
-                        key={`entity-${entity.id}`}
-                        onPress={() => {
-                          if (!active) {
-                            dispatch(selectEntity(entity.id));
-                            dispatch(
-                              showModal({
-                                variant: 'success',
-                                title: 'Entity Switched',
-                                message: `Active store switched to ${entity.name}.`,
-                              })
-                            );
-                          } else {
-                            router.push('/(drawer)/entities');
-                          }
-                        }}
-                        style={({ pressed }) => [
-                          styles.entityCard,
-                          Shadows.sm,
-                          {
-                            backgroundColor: theme.surface,
-                            borderColor: active ? Brand.indigo : theme.border,
-                            opacity: pressed ? 0.88 : 1,
-                          },
-                        ]}>
-                        <View style={styles.entityIcon}>
-                          <Ionicons name="business-outline" size={18} color={Brand.indigo} />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={[styles.entityName, { color: theme.text }]}>
-                            {entity.name}
-                          </Text>
-                          <Text
-                            style={[styles.entitySub, { color: theme.textSecondary }]}
-                            numberOfLines={1}>
-                            {[entity.code, entity.city, entity.address]
-                              .filter(Boolean)
-                              .join(' • ') || 'Assigned Store'}
-                          </Text>
-                        </View>
-                        {active ? (
-                          <View style={styles.activeBadge}>
-                            <Text style={styles.activeBadgeText}>Active</Text>
-                          </View>
-                        ) : (
-                          <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
-                        )}
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ) : null}
-
               {/* Pending PO Approvals Preview */}
               {pendingApprovalItems.length > 0 ? (
                 <View style={styles.section}>
@@ -580,7 +525,8 @@ export default function DashboardScreen() {
                 </View>
               ) : null}
 
-              {parsedDashboard.metrics.length === 0 &&
+              {!dashboardBreakdown.hasData &&
+              parsedDashboard.metrics.length === 0 &&
               parsedDashboard.groups.length === 0 &&
               orderItems.length === 0 &&
               purchaseOrderItems.length === 0 &&
@@ -612,7 +558,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 16,
-    paddingBottom: 28,
+    paddingBottom: 116,
   },
   container: {
     width: '100%',
@@ -712,41 +658,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
-  },
-  entityCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    padding: 14,
-    marginBottom: 10,
-  },
-  entityIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: Radius.md,
-    backgroundColor: Brand.indigoSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  entityName: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  entitySub: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  activeBadge: {
-    backgroundColor: Brand.emeraldSoft,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: Radius.pill,
-  },
-  activeBadgeText: {
-    color: Brand.emeraldDark,
-    fontSize: 11,
-    fontWeight: '700',
   },
 });

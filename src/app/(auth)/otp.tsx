@@ -105,7 +105,6 @@ export default function OtpVerificationScreen() {
       const result = await dispatch(verifyLoginOtp({ challenge, otp: code }));
       if (verifyLoginOtp.fulfilled.match(result)) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-        router.replace('/(drawer)');
       } else {
         lastSubmittedCodeRef.current = '';
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});

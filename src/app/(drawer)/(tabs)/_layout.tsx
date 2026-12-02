@@ -3,8 +3,9 @@ import { router } from 'expo-router';
 import { DrawerToggleButton } from 'expo-router/drawer';
 import { Tabs } from 'expo-router/tabs';
 import React from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { GlassTabBar } from '@/components/ui/glass-tab-bar';
 import { Brand } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -19,7 +20,7 @@ function DrawerMenuButton() {
 function HeaderProfileButton() {
   return (
     <Pressable
-      onPress={() => router.push('/(drawer)/profile')}
+      onPress={() => router.push('/(drawer)/(tabs)/profile')}
       style={({ pressed }) => [styles.avatarBtn, { opacity: pressed ? 0.8 : 1 }]}
       hitSlop={8}>
       <Ionicons name="person" size={16} color={Brand.indigo} />
@@ -32,6 +33,8 @@ export default function TabsLayout() {
 
   return (
     <Tabs
+      backBehavior="initialRoute"
+      tabBar={(props) => <GlassTabBar {...props} />}
       screenOptions={{
         headerStyle: {
           backgroundColor: theme.headerBg,
@@ -47,20 +50,6 @@ export default function TabsLayout() {
         headerShadowVisible: false,
         headerLeft: () => <DrawerMenuButton />,
         headerRight: () => <HeaderProfileButton />,
-        tabBarActiveTintColor: Brand.indigo,
-        tabBarInactiveTintColor: theme.textMuted,
-        tabBarStyle: {
-          backgroundColor: theme.surface,
-          borderTopColor: theme.border,
-          borderTopWidth: 1,
-          height: Platform.OS === 'ios' ? 84 : 64,
-          paddingTop: 6,
-          paddingBottom: Platform.OS === 'ios' ? 24 : 8,
-        },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '700',
-        },
       }}>
       <Tabs.Screen
         name="index"
@@ -76,7 +65,7 @@ export default function TabsLayout() {
         name="sales"
         options={{
           title: 'Sales Report',
-          tabBarLabel: 'Sales Report',
+          tabBarLabel: 'Sales',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'trending-up' : 'trending-up-outline'}

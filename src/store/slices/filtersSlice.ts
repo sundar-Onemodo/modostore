@@ -2,13 +2,28 @@ import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
 
 import { modoApi, toApiErrorPayload } from '@/services/apiClient';
 import { normalizeEntities } from '@/services/normalizers';
-import { ApiErrorPayload, GenericRecord, NormalizedEntity } from '@/types/api';
+import {
+  ApiErrorPayload,
+  AuthEntityItem,
+  GenericRecord,
+  NormalizedEntity,
+} from '@/types/api';
 import { getPresetDateRange } from '@/utils/date';
 import { loadSelectedEntityId, saveSelectedEntityId } from '@/utils/storage';
 
 import { forceLocalLogout, hydrateAuth, logoutUser, verifyLoginOtp } from './authSlice';
 
 const defaultRange = getPresetDateRange('30d');
+
+function mapAuthEntities(list?: AuthEntityItem[]): NormalizedEntity[] {
+  if (!Array.isArray(list)) return [];
+  return list.map((item) => ({
+    id: item.entity_id,
+    name: item.entity_name,
+    code: item.gst ? `GST: ${item.gst}` : undefined,
+    raw: { ...item },
+  }));
+}
 
 export interface FiltersState {
   entityId: string | number | null;
@@ -77,6 +92,9 @@ const filtersSlice = createSlice({
         if (action.payload?.entity_id && state.entityId === null) {
           state.entityId = action.payload.entity_id;
         }
+        if (action.payload?.entity_ids?.length && state.entities.length === 0) {
+          state.entities = mapAuthEntities(action.payload.entity_ids);
+        }
       })
       .addCase(hydrateEntityFilter.fulfilled, (state, action) => {
         if (action.payload !== null) {
@@ -85,6 +103,9 @@ const filtersSlice = createSlice({
       })
       .addCase(verifyLoginOtp.fulfilled, (state, action) => {
         state.entityId = action.payload.entity_id;
+        if (action.payload.entity_ids?.length) {
+          state.entities = mapAuthEntities(action.payload.entity_ids);
+        }
       })
       .addCase(selectEntity.fulfilled, (state, action) => {
         state.entityId = action.payload;
@@ -95,10 +116,12 @@ const filtersSlice = createSlice({
       })
       .addCase(fetchEntities.fulfilled, (state, action) => {
         state.entitiesLoading = false;
-        state.entities = action.payload.entities;
+        if (action.payload.entities.length > 0) {
+          state.entities = action.payload.entities;
+        }
         state.rawEntities = action.payload.raw;
-        if (state.entityId === null && action.payload.entities.length > 0) {
-          state.entityId = action.payload.entities[0].id;
+        if (state.entityId === null && state.entities.length > 0) {
+          state.entityId = state.entities[0].id;
         }
       })
       .addCase(fetchEntities.rejected, (state, action) => {

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import {
@@ -13,6 +14,7 @@ import {
 
 import { ErrorState, LoadingState } from '@/components/ui/empty-error-state';
 import { Brand, MaxContentWidth, Radius, Shadows } from '@/constants/theme';
+import { useOtaUpdates } from '@/hooks/use-ota-updates';
 import { useTheme } from '@/hooks/use-theme';
 import { unwrapDataPayload } from '@/services/normalizers';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -37,6 +39,10 @@ export default function ProfileScreen() {
     (s) => s.auth
   );
   const { entityId, entities } = useAppSelector((s) => s.filters);
+  const { currentlyRunning, isBusy, checkForUpdatesManually } = useOtaUpdates();
+  const appVersion = Constants.expoConfig?.version ?? '1.0.0';
+  const updateChannel = currentlyRunning.channel || (__DEV__ ? 'Development' : 'Default');
+  const launchSource = currentlyRunning.isEmbeddedLaunch ? 'Embedded Build' : 'OTA Update';
 
   const loadProfile = useCallback(() => {
     dispatch(fetchProfile());
@@ -198,6 +204,81 @@ export default function ProfileScreen() {
             </View>
           )}
 
+          <View
+            style={[
+              styles.detailsCard,
+              Shadows.sm,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              App & Updates
+            </Text>
+            <View
+              style={[
+                styles.row,
+                {
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                  borderBottomColor: theme.border,
+                },
+              ]}>
+              <Text style={[styles.rowLabel, { color: theme.textSecondary }]}>
+                App Version
+              </Text>
+              <Text style={[styles.rowValue, { color: theme.text }]}>{appVersion}</Text>
+            </View>
+            <View
+              style={[
+                styles.row,
+                {
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                  borderBottomColor: theme.border,
+                },
+              ]}>
+              <Text style={[styles.rowLabel, { color: theme.textSecondary }]}>
+                Runtime Version
+              </Text>
+              <Text style={[styles.rowValue, { color: theme.text }]}>
+                {currentlyRunning.runtimeVersion || appVersion}
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.row,
+                {
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                  borderBottomColor: theme.border,
+                },
+              ]}>
+              <Text style={[styles.rowLabel, { color: theme.textSecondary }]}>
+                Update Channel
+              </Text>
+              <Text style={[styles.rowValue, { color: theme.text }]}>{updateChannel}</Text>
+            </View>
+            <View style={styles.row}>
+              <Text style={[styles.rowLabel, { color: theme.textSecondary }]}>
+                Bundle Source
+              </Text>
+              <Text style={[styles.rowValue, { color: theme.text }]}>{launchSource}</Text>
+            </View>
+
+            <Pressable
+              onPress={checkForUpdatesManually}
+              disabled={isBusy}
+              style={({ pressed }) => [
+                styles.updateBtn,
+                { opacity: pressed || isBusy ? 0.82 : 1 },
+              ]}>
+              {isBusy ? (
+                <ActivityIndicator color={Brand.indigo} size="small" />
+              ) : (
+                <Ionicons name="cloud-download-outline" size={18} color={Brand.indigo} />
+              )}
+              <Text style={styles.updateBtnText}>
+                {isBusy ? 'Checking for Updates...' : 'Check for Updates'}
+              </Text>
+            </Pressable>
+          </View>
+
           <Pressable
             onPress={handleLogout}
             disabled={logoutLoading}
@@ -226,7 +307,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 16,
-    paddingBottom: 28,
+    paddingBottom: 116,
   },
   container: {
     width: '100%',
@@ -321,6 +402,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+  },
+  updateBtn: {
+    marginTop: 12,
+    height: 46,
+    borderRadius: Radius.md,
+    backgroundColor: Brand.indigoSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(79, 70, 229, 0.25)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  updateBtnText: {
+    color: Brand.indigo,
+    fontSize: 14,
+    fontWeight: '700',
   },
   logoutText: {
     color: '#FFFFFF',

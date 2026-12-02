@@ -12,7 +12,7 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { Brand, Radius, Shadows } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-export interface DropdownOption<T extends string = string> {
+export interface DropdownOption<T extends string | number = string | number> {
   label: string;
   value: T;
   description?: string;
@@ -20,14 +20,14 @@ export interface DropdownOption<T extends string = string> {
   icon?: keyof typeof Ionicons.glyphMap;
 }
 
-interface DropdownSelectProps<T extends string = string> {
+interface DropdownSelectProps<T extends string | number = string | number> {
   label?: string;
   value: T;
   options: DropdownOption<T>[];
   onChange: (value: T) => void;
 }
 
-export function DropdownSelect<T extends string>({
+export function DropdownSelect<T extends string | number>({
   label,
   value,
   options,
